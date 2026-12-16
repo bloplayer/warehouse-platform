@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.tmp/
+runtime/
+**/target/
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.venv/
+.pytest_cache/
+*.log

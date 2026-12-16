@@ -1,0 +1,4 @@
+observation_id,reading_day,site_id,signal_level,validation_code
+75,2020-07-20,north,11.50,verified
+76,2020-07-20,south,14.50,verified
+77,2020-07-20,south,999.00,rejected

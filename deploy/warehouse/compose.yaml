@@ -1,0 +1,132 @@
+services:
+  doris-fe:
+    image: apache/doris:fe-3.0.8
+    environment:
+      FE_SERVERS: fe1:${DORIS_FE_IP:-172.30.134.11}:9010
+      FE_ID: '1'
+      PASSWD: ${DORIS_ROOT_PASSWORD:?Set DORIS_ROOT_PASSWORD in .env}
+    networks:
+      default: {}
+      doris-nodes:
+        ipv4_address: ${DORIS_FE_IP:-172.30.134.11}
+    volumes:
+      - doris-fe-meta:/opt/apache-doris/fe/doris-meta
+      - doris-fe-logs:/opt/apache-doris/fe/log
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:8030/api/health]
+      start_period: 60s
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  warehouse-doris-init:
+    image: mysql:8.0.44
+    depends_on:
+      doris-fe:
+        condition: service_healthy
+    environment:
+      DORIS_DATABASE: ${DORIS_DATABASE:-warehouse}
+      DORIS_STAGE_DATABASE: ${DORIS_STAGE_DATABASE:-warehouse_stage}
+      DORIS_ROOT_PASSWORD: ${DORIS_ROOT_PASSWORD:?Set DORIS_ROOT_PASSWORD in .env}
+      DORIS_WRITER_USER: ${DORIS_WRITER_USER:-warehouse_writer}
+      DORIS_WRITER_PASSWORD: ${DORIS_WRITER_PASSWORD:?Set DORIS_WRITER_PASSWORD in .env}
+      DORIS_READER_USER: ${DORIS_READER_USER:-warehouse_reader}
+      DORIS_READER_PASSWORD: ${DORIS_READER_PASSWORD:?Set DORIS_READER_PASSWORD in .env}
+    entrypoint: [/bin/bash, /opt/init-doris.sh]
+    volumes:
+      - ./init-doris.sh:/opt/init-doris.sh:ro
+
+  doris-be:
+    image: ${DORIS_BE_IMAGE:-apache/doris:be-3.0.8}
+    depends_on:
+      warehouse-doris-init:
+        condition: service_completed_successfully
+    environment:
+      FE_SERVERS: fe1:${DORIS_FE_IP:-172.30.134.11}:9010
+      BE_ADDR: ${DORIS_BE_IP:-172.30.134.12}:9050
+      PASSWD: ${DORIS_ROOT_PASSWORD:?Set DORIS_ROOT_PASSWORD in .env}
+      MYSQL_PWD: ${DORIS_ROOT_PASSWORD:?Set DORIS_ROOT_PASSWORD in .env}
+      SKIP_CHECK_ULIMIT: ${DORIS_SKIP_HOST_CHECK:-true}
+    networks:
+      doris-nodes:
+        ipv4_address: ${DORIS_BE_IP:-172.30.134.12}
+    ulimits:
+      nofile:
+        soft: 655350
+        hard: 655350
+    volumes:
+      - doris-be-data:/opt/apache-doris/be/storage
+      - doris-be-logs:/opt/apache-doris/be/log
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:8040/api/health]
+      start_period: 60s
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  dolphinscheduler:
+    build:
+      context: ../..
+      dockerfile: deploy/warehouse/Dockerfile
+    environment:
+      TZ: UTC
+      JAVA_OPTS: ${DOLPHIN_JAVA_OPTS:--Xms128m -Xmx768m -Xss1m -XX:ActiveProcessorCount=4}
+      SPRING_DATASOURCE_URL: 'jdbc:h2:file:/scheduler-state/dolphinscheduler;MODE=MySQL;DATABASE_TO_LOWER=true'
+      WORKER_TENANT_CONFIG_AUTO_CREATE_TENANT_ENABLED: 'false'
+      WORKER_EXEC_THREADS: '2'
+      MASTER_KEY: ${MASTER_KEY:?Set MASTER_KEY in .env}
+      WAREHOUSE_SOURCE_HOSTS: ${WAREHOUSE_SOURCE_HOSTS:-}
+      WAREHOUSE_SPARK_DRIVER_MEMORY: ${WAREHOUSE_SPARK_DRIVER_MEMORY:-1g}
+      WAREHOUSE_SPARK_THREADS: ${WAREHOUSE_SPARK_THREADS:-2}
+      DORIS_DATABASE: ${DORIS_DATABASE:-warehouse}
+      DORIS_STAGE_DATABASE: ${DORIS_STAGE_DATABASE:-warehouse_stage}
+      DORIS_WRITER_USER: ${DORIS_WRITER_USER:-warehouse_writer}
+      DORIS_WRITER_PASSWORD: ${DORIS_WRITER_PASSWORD:?Set DORIS_WRITER_PASSWORD in .env}
+      DORIS_REPLICAS: ${DORIS_REPLICAS:-1}
+    volumes:
+      - runtime:/work
+      - scheduler-state:/scheduler-state
+      - scheduler-logs:/opt/dolphinscheduler/logs
+    networks:
+      default: {}
+      doris-nodes: {}
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:12345/dolphinscheduler/actuator/health]
+      start_period: 90s
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  warehouse-scheduler-init:
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    depends_on:
+      dolphinscheduler:
+        condition: service_healthy
+      doris-be:
+        condition: service_healthy
+    environment:
+      DOLPHIN_URL: http://dolphinscheduler:12345/dolphinscheduler
+      DOLPHIN_ADMIN_PASSWORD: ${DOLPHIN_ADMIN_PASSWORD:?Set DOLPHIN_ADMIN_PASSWORD in .env}
+    entrypoint: [python, /opt/init-scheduler.py]
+    volumes:
+      - ./init-scheduler.py:/opt/init-scheduler.py:ro
+      - runtime:/work
+      - scheduler-state:/scheduler-state
+
+volumes:
+  runtime:
+  doris-fe-meta:
+  doris-fe-logs:
+  doris-be-data:
+  doris-be-logs:
+  scheduler-state:
+  scheduler-logs:
+
+networks:
+  doris-nodes:
+    ipam:
+      config:
+        - subnet: ${DORIS_NETWORK_CIDR:-172.30.134.0/24}

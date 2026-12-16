@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: warehouse-platform
+  datasource:
+    url: ${PLATFORM_DB_URL:jdbc:mysql://127.0.0.1:3306/warehouse_platform?connectionTimeZone=UTC}
+    username: ${PLATFORM_DB_USER:platform}
+    password: ${PLATFORM_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 12
+      connection-timeout: 5000
+  servlet:
+    multipart:
+      max-file-size: 128MB
+      max-request-size: 129MB
+  flyway:
+    clean-disabled: true
+  task:
+    scheduling:
+      pool:
+        size: 3
+server:
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${SECURE_COOKIES:false}
+  error:
+    include-message: never
+    include-stacktrace: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+warehouse:
+  master-key: ${MASTER_KEY:}
+  bootstrap-token: ${BOOTSTRAP_TOKEN:}
+  service-key: ${AI_SERVICE_KEY:}
+  ai-url: ${AI_INTERNAL_URL:http://ai-service:8000}
+  source-targets: ${SOURCE_TARGETS:}
+  model-targets: ${MODEL_TARGETS:}
+  work-dir: ${WAREHOUSE_WORK_DIR:/work}
+  doris-url: ${DORIS_QUERY_URL:jdbc:mysql://doris-fe:9030/warehouse?connectTimeout=3000&socketTimeout=10000&readOnlyPropagatesToServer=false}
+  doris-user: ${DORIS_QUERY_USER:warehouse_query}
+  doris-password: ${DORIS_QUERY_PASSWORD:}
+  doris-database: ${DORIS_DATABASE:warehouse}
+  scheduler-url: ${SCHEDULER_URL:http://dolphinscheduler:12345/dolphinscheduler}
+  scheduler-token: ${SCHEDULER_TOKEN:}
+  scheduler-project: ${SCHEDULER_PROJECT:}
+  scheduler-workflow: ${SCHEDULER_WORKFLOW:}

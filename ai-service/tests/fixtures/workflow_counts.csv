@@ -1,0 +1,4 @@
+case_key,processed_on,queue_code,handled_units,record_state
+a1,2020-10-12,alpha,7,accepted
+a2,2020-10-12,beta,13,accepted
+a3,2020-10-12,beta,1000,rejected

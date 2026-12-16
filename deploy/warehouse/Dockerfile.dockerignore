@@ -1,0 +1,9 @@
+**
+!warehouse-jobs/
+!warehouse-jobs/pom.xml
+!warehouse-jobs/src/
+!warehouse-jobs/src/**
+!deploy/
+!deploy/warehouse/
+!deploy/warehouse/start-dolphin.sh
+!deploy/warehouse/run-warehouse.sh

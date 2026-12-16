@@ -1,0 +1,69 @@
+name: warehouse-platform
+include:
+  - deploy/warehouse/compose.yaml
+services:
+  mysql:
+    image: mysql:8.4.8
+    environment:
+      MYSQL_DATABASE: warehouse_platform
+      MYSQL_USER: platform
+      MYSQL_PASSWORD: ${PLATFORM_DB_PASSWORD:?set PLATFORM_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${PLATFORM_DB_ROOT_PASSWORD:?set PLATFORM_DB_ROOT_PASSWORD}
+      TZ: UTC
+    volumes:
+      - platform_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    restart: unless-stopped
+  ai-service:
+    build: ./ai-service
+    environment:
+      WAREHOUSE_SERVICE_KEY: ${AI_SERVICE_KEY:?set AI_SERVICE_KEY}
+      WAREHOUSE_JAVA_URL: http://backend:8080
+      WAREHOUSE_MODEL_ALLOWED_HOSTS: ${MODEL_ALLOWED_HOSTS:-}
+      WAREHOUSE_WORKFLOW_TIMEOUT_SECONDS: "43"
+      WAREHOUSE_WORKFLOW_CONCURRENCY: "6"
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    environment:
+      PLATFORM_DB_URL: jdbc:mysql://mysql:3306/warehouse_platform?connectionTimeZone=UTC
+      PLATFORM_DB_USER: platform
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:?set PLATFORM_DB_PASSWORD}
+      MASTER_KEY: ${MASTER_KEY:?set MASTER_KEY}
+      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?set BOOTSTRAP_TOKEN}
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:?set AI_SERVICE_KEY}
+      AI_INTERNAL_URL: http://ai-service:8000
+      MODEL_TARGETS: ${MODEL_TARGETS:-}
+      SOURCE_TARGETS: ${WAREHOUSE_SOURCE_HOSTS:-}
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      WAREHOUSE_WORK_DIR: /work
+      DORIS_DATABASE: ${DORIS_DATABASE:-warehouse}
+      DORIS_QUERY_URL: jdbc:mysql://doris-fe:9030/${DORIS_DATABASE:-warehouse}?connectTimeout=3000&socketTimeout=10000&allowMultiQueries=false&readOnlyPropagatesToServer=false
+      DORIS_QUERY_USER: ${DORIS_READER_USER:-warehouse_reader}
+      DORIS_QUERY_PASSWORD: ${DORIS_READER_PASSWORD:?set DORIS_READER_PASSWORD}
+      SCHEDULER_URL: http://dolphinscheduler:12345/dolphinscheduler
+    volumes:
+      - runtime:/work
+    depends_on:
+      mysql:
+        condition: service_healthy
+      warehouse-doris-init:
+        condition: service_completed_successfully
+      warehouse-scheduler-init:
+        condition: service_completed_successfully
+      ai-service:
+        condition: service_started
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+volumes:
+  platform_mysql:

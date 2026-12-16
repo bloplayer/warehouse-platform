@@ -1,0 +1,24 @@
+services:
+  fixture-mysql:
+    image: mysql:8.4.8
+    environment:
+      MYSQL_ROOT_PASSWORD: only-isolated-test-root-password
+    volumes:
+      - ./tests/mysql/source.sql:/docker-entrypoint-initdb.d/source.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL","mysqladmin -h localhost ping --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  fixture-postgres:
+    image: postgres:16.13-bookworm
+    environment:
+      POSTGRES_DB: fixture_access
+      POSTGRES_PASSWORD: only-isolated-test-root-password
+    volumes:
+      - ./tests/postgres/source.sql:/docker-entrypoint-initdb.d/source.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -d fixture_access -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
